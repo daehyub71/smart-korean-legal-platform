@@ -234,21 +234,26 @@
 
 ## Phase 3 — Frontend 통합 + E2E 테스트
 
-### 3-1. 공통 컴포넌트
-- [ ] `StreamChat` — SSE 스트리밍 채팅 UI (Module A, C, E 공용)
-- [ ] `LawCard` — 법령 정보 카드 (전 모듈 공용)
-- [ ] `PrecedentCard` — 판례 요약 카드 (Module A, B 공용)
-- [ ] `DiffViewer` — 신구대비 뷰어 (Module D)
-- [ ] `TreeViewer` — 위임구조 트리 시각화 (Module D)
-- [ ] `Disclaimer` — 면책 조항 배너 (전 모듈 공용)
-- [ ] `SearchBar` — 공통 검색 바
+### 3-1. 공통 컴포넌트 (하네스 엔지니어링 — 3 Agent 병렬)
+- [x] `NavBar` — 반응형 네비게이션 (햄버거 메뉴, 활성 라우트 하이라이트)
+- [x] `StreamChat` — SSE 스트리밍 채팅 UI
+- [x] `LawCard` — 법령 정보 카드 (더보기/접기 토글)
+- [x] `Disclaimer` — 면책 조항 배너 (닫기 가능)
+- [x] `layout.tsx` — NavBar 통합, lang="ko"
 
-### 3-2. 랜딩 페이지
-- [ ] `/` 랜딩 페이지 — 기능 소개 + 5개 모듈 네비게이션 카드
+### 3-2. 랜딩 + 모듈 페이지
+- [x] `/` 랜딩 — 히어로 + 5개 기능 카드 + 면책 배너
+- [x] `/counsel` — 채팅 UI + 소스 사이드바 + SSE 스트리밍 (4종 이벤트)
+- [x] `/cases` — 검색 + 카드 그리드 + 상세 Dialog
+- [x] `/docs` — 3단계 플로우 (유형 선택 → 입력 → 미리보기 + HWP/PDF/MD 다운로드)
+- [x] `/tracker` — 법령 등록 (자동완성) + 카드 리스트 + 변경 이력 diff 뷰
+- [x] `/dev-check` — 서비스 설명 + 예시 버튼 + SSE 분석 + 체크리스트 카드
 
-### 3-3. 반응형 + 다크모드
-- [ ] 모바일 반응형 레이아웃 확인
-- [ ] 다크모드 지원 (shadcn/ui 테마)
+### 3-3. 빌드 검증
+- [x] Next.js production build 성공 (7/7 라우트)
+- [x] TypeScript 컴파일 성공
+- [ ] 모바일 반응형 수동 확인
+- [ ] 다크모드 수동 확인
 
 ### 3-4. 프론트-백엔드 통합 테스트
 - [ ] 로컬 Docker Compose 전체 구동
