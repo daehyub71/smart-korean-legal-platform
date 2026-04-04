@@ -44,8 +44,10 @@
 
 ### 0-5. Docker Compose (로컬 환경)
 - [x] `docker-compose.yml` 작성 (backend, frontend, qdrant, kordoc-service)
-- [ ] 전체 스택 `docker-compose up` 동작 확인
-- [ ] 각 서비스 헬스체크 확인 (backend:8000, frontend:3000, qdrant:6333, kordoc:4000)
+- [x] 전체 스택 `docker-compose up` 동작 확인 (4개 서비스 전부 구동)
+- [x] 각 서비스 헬스체크 확인 (backend:8000, frontend:3000, qdrant:6333, kordoc:4000)
+- [x] `Dockerfile.dev` 분리 (frontend dev 모드용)
+- [x] 헬스체크 수정 (Qdrant/kordoc — curl/wget 대신 bash TCP 체크)
 
 ### 0-6. Core Layer — Config
 - [x] `core/config.py` — pydantic-settings 기반 환경변수 관리 (`extra="ignore"` 설정)
@@ -335,11 +337,14 @@
 - [ ] 연결 테스트
 
 ### 4-7. CI/CD
-- [ ] GitHub Actions 워크플로우 작성
-  - [ ] lint (ruff) + type check (mypy) + test (pytest)
-  - [ ] Docker build + push to Artifact Registry
-  - [ ] Cloud Run 배포
-- [ ] Vercel auto-deploy 확인 (프론트엔드)
+- [x] GitHub Actions 워크플로우 작성 (`.github/workflows/ci.yml`)
+  - [x] backend-ci: ruff + mypy + pytest
+  - [x] frontend-ci: lint + build
+  - [x] e2e-ci: Playwright chromium
+  - [x] kordoc-ci: TypeScript check
+- [ ] Docker build + push to Artifact Registry (배포 시 추가)
+- [ ] Cloud Run 배포 step (배포 시 추가)
+- [ ] Vercel auto-deploy 확인 (GitHub 연동 시)
 
 ### 4-8. 클라우드 E2E 검증
 - [ ] 전체 서비스 헬스체크
@@ -350,3 +355,17 @@
 
 > **Phase 4 완료 기준**: 클라우드 전체 서비스 가동, 헬스체크 OK, E2E 수동 테스트 통과
 > **Phase 4 완료 일시**: ____
+
+---
+
+## 추가 완료 항목 (Phase 횡단)
+
+- [x] DB 스키마 모듈 (`app/core/database.py`) — 5개 테이블, async CRUD, 10 tests
+- [x] Dockerfile 멀티스테이지 빌드 최적화 (backend, frontend, kordoc-service)
+- [x] `next.config.ts`에 `output: "standalone"` 추가
+- [x] Backend `main.py`에 5개 모듈 라우터 등록 (19개 API 엔드포인트)
+- [x] API 라우트 테스트 (health, routes, Swagger, CORS) — 4 tests
+- [x] Frontend ESLint 통과 + `.env.local` 생성
+- [x] Docker Compose 4개 서비스 전체 구동 검증
+- [x] 전체 백엔드 테스트: **152 passed**, ruff clean, mypy clean (37 files)
+- [x] 전체 프론트엔드: **build 성공** (7 routes), **E2E 10/10 통과**
