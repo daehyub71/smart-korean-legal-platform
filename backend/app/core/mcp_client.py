@@ -1,4 +1,9 @@
-"""korean-law-mcp 원격 엔드포인트 HTTP 클라이언트."""
+"""korean-law-mcp 원격 엔드포인트 HTTP 클라이언트.
+
+MCP Streamable HTTP 프로토콜을 사용한다:
+1. initialize 호출 → 세션 ID 획득
+2. 이후 요청에 mcp-session-id 헤더 포함
+"""
 
 from dataclasses import dataclass
 from typing import Any
@@ -32,12 +37,40 @@ class PrecedentResult:
 class MCPClient:
     """korean-law-mcp HTTP 클라이언트.
 
-    MCP 원격 엔드포인트에 JSON-RPC 요청을 보낸다.
+    MCP Streamable HTTP 프로토콜로 원격 엔드포인트에 요청을 보낸다.
     """
 
     def __init__(self, settings: Settings) -> None:
         self.endpoint = settings.mcp_endpoint
         self._client = httpx.AsyncClient(timeout=60.0)
+        self._session_id: str | None = None
+        self._request_id = 0
+
+    async def _ensure_session(self) -> None:
+        """세션이 없으면 초기화한다."""
+        if self._session_id:
+            return
+
+        self._request_id += 1
+        response = await self._client.post(
+            self.endpoint,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            },
+            json={
+                "jsonrpc": "2.0",
+                "id": self._request_id,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "sklp", "version": "0.1.0"},
+                },
+            },
+        )
+        response.raise_for_status()
+        self._session_id = response.headers.get("mcp-session-id")
 
     async def call_tool(self, tool_name: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         """MCP 도구를 호출한다.
@@ -49,17 +82,33 @@ class MCPClient:
         Returns:
             MCP 응답 데이터
         """
-        payload = {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": tool_name,
-                "arguments": params or {},
-            },
-        }
+        await self._ensure_session()
 
-        response = await self._client.post(self.endpoint, json=payload)
+        self._request_id += 1
+        response = await self._client.post(
+            self.endpoint,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+                "mcp-session-id": self._session_id or "",
+            },
+            json={
+                "jsonrpc": "2.0",
+                "id": self._request_id,
+                "method": "tools/call",
+                "params": {
+                    "name": tool_name,
+                    "arguments": params or {},
+                },
+            },
+        )
+
+        # 세션 만료 시 재초기화
+        if response.status_code == 400:
+            self._session_id = None
+            await self._ensure_session()
+            return await self.call_tool(tool_name, params)
+
         response.raise_for_status()
         result = response.json()
 
@@ -68,14 +117,14 @@ class MCPClient:
 
         return dict(result.get("result", {}))
 
-    async def search_law(self, query: str) -> list[dict[str, Any]]:
+    async def search_law(self, query: str, display: int = 20) -> list[dict[str, Any]]:
         """법령 검색."""
-        result = await self.call_tool("search_ai_law", {"query": query})
+        result = await self.call_tool("search_law", {"query": query, "display": display})
         return list(result.get("content", []))
 
-    async def search_precedents(self, query: str) -> list[dict[str, Any]]:
+    async def search_precedents(self, query: str, display: int = 20) -> list[dict[str, Any]]:
         """판례 검색."""
-        result = await self.call_tool("search_precedents", {"query": query})
+        result = await self.call_tool("search_precedents", {"query": query, "display": display})
         return list(result.get("content", []))
 
     async def get_law_text(self, law_id: str) -> dict[str, Any]:
@@ -137,6 +186,14 @@ class MCPClient:
     async def get_article_with_precedents(self, law_id: str, article_no: str) -> dict[str, Any]:
         """조문 + 관련 판례 동시 조회."""
         return await self.call_tool("get_article_with_precedents", {"lawId": law_id, "articleNo": article_no})
+
+    async def search_ai_law(self, query: str) -> dict[str, Any]:
+        """자연어 AI 법령 검색."""
+        return await self.call_tool("search_ai_law", {"query": query})
+
+    async def search_all(self, query: str, display: int = 20) -> dict[str, Any]:
+        """전체 통합 검색."""
+        return await self.call_tool("search_all", {"query": query, "display": display})
 
     async def close(self) -> None:
         """HTTP 클라이언트 종료."""

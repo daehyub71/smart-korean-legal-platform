@@ -1,6 +1,6 @@
 # SPEC.md — Smart Korean Legal Platform
 
-> 최종 수정: 2026-04-01
+> 최종 수정: 2026-04-04
 > 상태: **확정 (v1.0)**
 
 ---
@@ -149,7 +149,7 @@ Phase 3: 클라우드 배포
 | **백엔드** | FastAPI |
 | **프론트엔드** | Next.js 15 (App Router) + React + TypeScript + Tailwind CSS + shadcn/ui |
 | **LLM** | Claude API (claude-sonnet-4-6 기본, opus 선택) |
-| **임베딩** | Upstage Solar Embedding (4096차원, 한국어 특화) |
+| **임베딩** | Upstage Solar Embedding (4096차원, 한국어 특화) — `embedding-passage`(저장용) / `embedding-query`(검색용) |
 | **벡터DB** | Qdrant (로컬: Docker / 클라우드: Qdrant Cloud) |
 | **DB** | SQLite (로컬) / PostgreSQL (클라우드) |
 | **MCP 클라이언트** | HTTP 호출 (korean-law-mcp 원격 엔드포인트) |

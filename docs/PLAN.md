@@ -1,6 +1,6 @@
 # PLAN.md — Smart Korean Legal Platform
 
-> 최종 수정: 2026-04-01
+> 최종 수정: 2026-04-04
 > 상태: **확정 (v1.0)**
 > 참조: [SPEC.md](SPEC.md)
 
@@ -157,9 +157,9 @@ services:
 
 | 엔드포인트 | 메서드 | 입력 | 출력 |
 |-----------|--------|------|------|
-| `/parse` | POST | multipart/form-data (HWP/HWPX/PDF 파일) | `{ markdown, blocks, metadata }` |
-| `/convert` | POST | `{ markdown: string }` | HWPX 파일 (binary) |
-| `/compare` | POST | multipart/form-data (파일 2개) | `{ stats, diffs }` |
+| `/parse` | POST | multipart/form-data (HWP/HWPX/PDF 파일) | `{ markdown, fileType, isImageBased, pageCount }` |
+| `/convert` | POST | `{ markdown: string }` | Markdown 파일 (향후 HWPX 지원 예정) |
+| `/compare` | POST | multipart/form-data (파일 2개) | `{ fileA, fileB, markdownA, markdownB }` |
 | `/health` | GET | — | `{ status: "ok" }` |
 
 ---
@@ -191,16 +191,20 @@ MCP search_precedents (판례 목록)
   → Qdrant upsert
 ```
 
-#### 1-3. 임베딩 모델 (확정)
+#### 1-3. 임베딩 모델 (확정, 검증 완료)
 
 **Upstage Solar Embedding** 사용
 
 | 항목 | 값 |
 |------|-----|
-| 모델 | Solar Embedding |
+| 저장용 모델 | `embedding-passage` |
+| 검색용 모델 | `embedding-query` |
+| API 엔드포인트 | `https://api.upstage.ai/v1/embeddings` |
 | 차원 | 4096 |
-| 비용 | 무료 티어 (초과 시 $0.01/1M tokens) |
+| 비용 | 무료 티어 (초과 시 유료) |
 | 한국어 성능 | 최상 (한국어 특화) |
+
+> **참고**: 문서를 Qdrant에 저장할 때는 `embedding-passage`, 사용자 질문으로 검색할 때는 `embedding-query`를 사용한다.
 
 #### 1-4. 적재 스크립트
 
