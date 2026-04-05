@@ -7,6 +7,11 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
+from app.core.config import Settings
+from app.core.embedding_client import EmbeddingClient
+from app.core.llm_client import LLMClient
+from app.core.mcp_client import MCPClient
+from app.core.qdrant_service import QdrantService
 from app.modules.dev_checker.schemas import DevCheckRequest
 from app.modules.dev_checker.service import DevCheckerService
 
@@ -14,14 +19,21 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/dev-check", tags=["dev-checker"])
 
+_service: DevCheckerService | None = None
+
 
 def _get_service() -> DevCheckerService:
-    """DevCheckerService 의존성 주입.
-
-    core 계층 싱글턴이 완성되면 실제 인스턴스를 반환하도록 교체한다.
-    """
-    # TODO: core 계층 DI 컨테이너 연동 후 교체
-    raise NotImplementedError("DI container not configured yet")
+    """서비스 싱글톤을 반환한다."""
+    global _service
+    if _service is None:
+        settings = Settings()
+        _service = DevCheckerService(
+            mcp=MCPClient(settings),
+            llm=LLMClient(settings),
+            qdrant=QdrantService(settings),
+            embedding=EmbeddingClient(settings),
+        )
+    return _service
 
 
 @router.post("/analyze")

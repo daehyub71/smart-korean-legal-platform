@@ -41,10 +41,10 @@ export default function CasesPage() {
     setResults([]);
 
     try {
-      const data = await apiFetch<PrecedentResult[]>(
+      const data = await apiFetch<PrecedentResult[] | { results: PrecedentResult[] }>(
         `/api/cases/search?q=${encodeURIComponent(q)}`
       );
-      setResults(data);
+      setResults(Array.isArray(data) ? data : data.results ?? []);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "검색 중 오류가 발생했습니다."

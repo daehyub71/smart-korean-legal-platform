@@ -31,6 +31,8 @@ class EmbeddingClient:
         Returns:
             4096차원 벡터
         """
+        # 텍스트 길이 제한
+        truncated = text[:3500] if len(text) > 3500 else text
         model = MODEL_QUERY if query else MODEL_PASSAGE
         response = await self._client.post(
             UPSTAGE_EMBEDDING_URL,
@@ -40,7 +42,7 @@ class EmbeddingClient:
             },
             json={
                 "model": model,
-                "input": text,
+                "input": truncated,
             },
         )
         response.raise_for_status()
@@ -58,7 +60,30 @@ class EmbeddingClient:
         Returns:
             벡터 리스트
         """
+        # 텍스트 길이 제한 (Upstage 최대 ~4000자)
+        truncated = [t[:2000] if len(t) > 2000 else t for t in texts]
+        # 빈 텍스트 방지
+        truncated = [t if t.strip() else "empty" for t in truncated]
         model = MODEL_QUERY if query else MODEL_PASSAGE
+
+        # 배치가 크면 분할 호출 (5개씩)
+        if len(truncated) > 5:
+            all_embeddings: list[list[float]] = []
+            for i in range(0, len(truncated), 5):
+                batch = truncated[i:i + 5]
+                response = await self._client.post(
+                    UPSTAGE_EMBEDDING_URL,
+                    headers={
+                        "Authorization": f"Bearer {self._api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={"model": model, "input": batch},
+                )
+                response.raise_for_status()
+                data = response.json()
+                all_embeddings.extend([item["embedding"] for item in data["data"]])
+            return all_embeddings
+
         response = await self._client.post(
             UPSTAGE_EMBEDDING_URL,
             headers={
@@ -67,7 +92,7 @@ class EmbeddingClient:
             },
             json={
                 "model": model,
-                "input": texts,
+                "input": truncated,
             },
         )
         response.raise_for_status()

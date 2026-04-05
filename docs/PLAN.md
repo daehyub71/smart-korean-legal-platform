@@ -1,6 +1,6 @@
 # PLAN.md — Smart Korean Legal Platform
 
-> 최종 수정: 2026-04-04
+> 최종 수정: 2026-04-05
 > 상태: **확정 (v1.0)**
 > 참조: [SPEC.md](SPEC.md)
 
@@ -467,7 +467,9 @@ DATABASE_URL=
 | 리스크 | 영향 | 대응 |
 |--------|------|------|
 | **MCP 원격 서버 장애** | 전체 기능 마비 | 로컬 MCP 서버 fallback 옵션, 캐시 레이어 추가 |
+| **MCP Rate Limit** | 대량 적재 시 429 에러 | 클라이언트 자동 백오프 (2초 간격 + 지수 재시도) 구현 완료 |
 | **법령/판례 전체 임베딩 시간** | Phase 1 지연 | 배치 처리 + checkpoint, 우선 주요 법령만 먼저 적재 |
+| **Upstage 임베딩 길이 제한** | 긴 조문 임베딩 실패 (400) | 텍스트 2000자 자동 truncate + 배치 5건씩 분할 |
 | **임베딩 비용** | 50만건+ 임베딩 비용 | Upstage Solar 무료 티어 활용, 초과 시 유료 전환 |
 | **Claude API 비용 폭증** | 운영비 초과 | 응답 캐싱, rate limiting, 일일 한도 설정 |
 | **kordoc HWP 변환 품질** | 문서 깨짐 | kordoc 이슈 트래커 모니터링, 대안(LibreOffice) 준비 |

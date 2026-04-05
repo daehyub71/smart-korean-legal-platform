@@ -1,6 +1,6 @@
 # SPEC.md — Smart Korean Legal Platform
 
-> 최종 수정: 2026-04-04
+> 최종 수정: 2026-04-05
 > 상태: **확정 (v1.0)**
 
 ---
@@ -248,8 +248,13 @@ LawCheckResult (Module E)
 
 ### 7.1 korean-law-mcp
 - **원격 엔드포인트**: `https://korean-law-mcp.fly.dev/mcp`
-- **프로토콜**: HTTP (JSON-RPC over SSE)
-- **인증**: 법제처 API 키 (선택, 없어도 동작)
+- **프로토콜**: MCP Streamable HTTP (세션 기반 JSON-RPC)
+  - `initialize` → `mcp-session-id` 획득 → 이후 요청에 헤더 포함
+- **인증**: 법제처 API 키 (`apiKey` 파라미터로 도구 호출 시 자동 주입)
+- **Rate Limiting**: 클라이언트 측 자동 제어
+  - 요청 간 최소 2초 간격
+  - 429 발생 시 10초→20초→30초 지수 백오프 재시도 (최대 3회)
+  - 세션 초기화도 429 재시도 지원 (최대 5회)
 - **캐시**: 서버 측 1h/24h 캐시 내장
 
 ### 7.2 kordoc (Node.js 마이크로서비스)
@@ -268,10 +273,12 @@ LawCheckResult (Module E)
 ## 8. 제약 조건
 
 1. **면책 표시 필수**: 모든 AI 답변에 "법률 자문이 아닌 참고용" 면책 조항
-2. **MCP 의존성**: korean-law-mcp 원격 서버 가용성에 의존
-3. **kordoc 마이크로서비스**: 별도 Cloud Run 인스턴스 운영 필요 (비용 추가)
-4. **Claude API 비용**: 사용량에 따른 API 비용 발생
-5. **법제처 API 제한**: 일일 호출 한도 존재 가능 (MCP 캐시로 완화)
+2. **MCP 의존성**: korean-law-mcp 원격 서버 가용성에 의존 (무료 공유 서버 — rate limit 존재)
+3. **MCP Rate Limit**: 무료 원격 서버의 분당/시간당 요청 제한 → 클라이언트 측 자동 백오프로 대응
+4. **kordoc 마이크로서비스**: 별도 Cloud Run 인스턴스 운영 필요 (비용 추가)
+5. **Claude API 비용**: 사용량에 따른 API 비용 발생
+6. **법제처 API 키 필요**: 법령/판례 검색에 법제처 API 키 필수 (open.law.go.kr에서 발급, 승인 1~2일)
+7. **Upstage 임베딩 길이 제한**: 텍스트 2000자 초과 시 자동 truncate
 
 ---
 

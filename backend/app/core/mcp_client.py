@@ -5,6 +5,8 @@ MCP Streamable HTTP 프로토콜을 사용한다:
 2. 이후 요청에 mcp-session-id 헤더 포함
 """
 
+import asyncio
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,33 +44,43 @@ class MCPClient:
 
     def __init__(self, settings: Settings) -> None:
         self.endpoint = settings.mcp_endpoint
+        self._api_key = settings.law_api_key
         self._client = httpx.AsyncClient(timeout=60.0)
         self._session_id: str | None = None
         self._request_id = 0
+        self._last_call_time = 0.0
+        self._min_interval = 2.0  # 최소 2초 간격
 
     async def _ensure_session(self) -> None:
-        """세션이 없으면 초기화한다."""
+        """세션이 없으면 초기화한다. 429 시 자동 재시도."""
         if self._session_id:
             return
 
         self._request_id += 1
-        response = await self._client.post(
-            self.endpoint,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "application/json, text/event-stream",
-            },
-            json={
-                "jsonrpc": "2.0",
-                "id": self._request_id,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": "2025-03-26",
-                    "capabilities": {},
-                    "clientInfo": {"name": "sklp", "version": "0.1.0"},
+        for attempt in range(5):
+            response = await self._client.post(
+                self.endpoint,
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json, text/event-stream",
                 },
-            },
-        )
+                json={
+                    "jsonrpc": "2.0",
+                    "id": self._request_id,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {},
+                        "clientInfo": {"name": "sklp", "version": "0.1.0"},
+                    },
+                },
+            )
+            if response.status_code == 429:
+                wait = (attempt + 1) * 10
+                await asyncio.sleep(wait)
+                continue
+            break
+
         response.raise_for_status()
         self._session_id = response.headers.get("mcp-session-id")
 
@@ -84,24 +96,44 @@ class MCPClient:
         """
         await self._ensure_session()
 
+        # 최소 간격 보장 (rate limit 방지)
+        elapsed = time.monotonic() - self._last_call_time
+        if elapsed < self._min_interval:
+            await asyncio.sleep(self._min_interval - elapsed)
+
+        # 법제처 API 키가 있으면 자동 주입
+        arguments = dict(params or {})
+        if self._api_key and "apiKey" not in arguments:
+            arguments["apiKey"] = self._api_key
+
         self._request_id += 1
-        response = await self._client.post(
-            self.endpoint,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "application/json, text/event-stream",
-                "mcp-session-id": self._session_id or "",
-            },
-            json={
-                "jsonrpc": "2.0",
-                "id": self._request_id,
-                "method": "tools/call",
-                "params": {
-                    "name": tool_name,
-                    "arguments": params or {},
+
+        # 429 자동 재시도 (최대 3회, 지수 백오프)
+        for attempt in range(3):
+            response = await self._client.post(
+                self.endpoint,
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json, text/event-stream",
+                    "mcp-session-id": self._session_id or "",
                 },
-            },
-        )
+                json={
+                    "jsonrpc": "2.0",
+                    "id": self._request_id,
+                    "method": "tools/call",
+                    "params": {
+                        "name": tool_name,
+                        "arguments": arguments,
+                    },
+                },
+            )
+            self._last_call_time = time.monotonic()
+
+            if response.status_code == 429:
+                wait = (attempt + 1) * 10  # 10초, 20초, 30초
+                await asyncio.sleep(wait)
+                continue
+            break
 
         # 세션 만료 시 재초기화
         if response.status_code == 400:
