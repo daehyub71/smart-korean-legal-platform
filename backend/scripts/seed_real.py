@@ -171,9 +171,11 @@ async def seed_laws(mcp: MCPClient, emb: EmbeddingClient, qdrant: QdrantService)
                     result = await mcp.call_tool("get_law_text", {"lawId": law_id})
                     break
                 except Exception as retry_err:
-                    if "429" in str(retry_err) and retry < 2:
-                        print(f"      429 rate limit, {(retry+1)*5}초 대기...")
-                        await asyncio.sleep((retry + 1) * 5)
+                    err_str = str(type(retry_err).__name__) + str(retry_err)
+                    retryable = any(k in err_str for k in ["429", "Timeout", "Connect", "Read"])
+                    if retryable and retry < 2:
+                        print(f"      재시도 {retry+1}/3 ({(retry+1)*10}초 대기)...")
+                        await asyncio.sleep((retry + 1) * 10)
                     else:
                         raise retry_err
             content = result.get("content", [])
@@ -186,51 +188,63 @@ async def seed_laws(mcp: MCPClient, emb: EmbeddingClient, qdrant: QdrantService)
 
             # 조문 분할
             articles = split_articles(full_text, law_info["name"])
+            items: list[tuple[str, dict]] = []
             if not articles:
                 # 조문 분할 실패 시 청크 분할
                 chunks = chunk_text(full_text, 800, 200)
                 for i, chunk in enumerate(chunks):
-                    batch_texts.append(f"{law_info['name']}. {chunk}")
-                    batch_payloads.append({
+                    t = f"{law_info['name']}. {chunk}"
+                    items.append((t, {
                         "law_name": law_info["name"],
                         "law_id": law_id,
                         "article": f"chunk_{i}",
                         "title": "",
                         "content": chunk,
-                        "text": f"{law_info['name']}. {chunk}",
-                    })
+                        "text": t,
+                    }))
             else:
                 for art in articles:
-                    text = f"{art['law_name']} {art['article']} {art['title']}. {art['content']}"
-                    batch_texts.append(text)
-                    batch_payloads.append({
+                    t = f"{art['law_name']} {art['article']} {art['title']}. {art['content']}"
+                    items.append((t, {
                         "law_name": art["law_name"],
                         "law_id": law_id,
                         "article": art["article"],
                         "title": art["title"],
                         "content": art["content"],
-                        "text": text,
-                    })
+                        "text": t,
+                    }))
 
-            # 배치 임베딩 + 적재
-            if len(batch_texts) >= batch_size:
-                vectors = await emb.embed_batch(batch_texts, query=False)
-                points = [
-                    {"id": str(uuid.uuid4()), "vector": v, "payload": p}
-                    for v, p in zip(vectors, batch_payloads)
-                ]
-                await qdrant.upsert("laws", points)
-                stats["success"] += len(points)
-                print(f"    {law_info['name']}: {len(points)}건 적재 (누적 {stats['success']}건)")
-                batch_texts = []
-                batch_payloads = []
+            # 5건씩 배치 임베딩 + 적재 (대형 법령 대응)
+            law_count = 0
+            for i in range(0, len(items), 5):
+                mini_batch = items[i:i + 5]
+                mini_texts = [t for t, _ in mini_batch]
+                mini_payloads = [p for _, p in mini_batch]
+                try:
+                    vectors = await emb.embed_batch(mini_texts, query=False)
+                    points = [
+                        {"id": str(uuid.uuid4()), "vector": v, "payload": p}
+                        for v, p in zip(vectors, mini_payloads)
+                    ]
+                    await qdrant.upsert("laws", points)
+                    law_count += len(points)
+                    stats["success"] += len(points)
+                except Exception as emb_err:
+                    print(f"      임베딩 실패 (batch {i//5}): {emb_err}")
+                    stats["error"] += len(mini_texts)
+
+            if law_count > 0:
+                print(f"    {law_info['name']}: {law_count}건 적재 (누적 {stats['success']}건)")
 
             processed_ids.add(law_id)
             stats["total"] += 1
             await asyncio.sleep(0.3)
 
         except Exception as e:
-            print(f"    {law_info['name']} 실패: {e}")
+            import traceback
+            err_msg = str(e)[:200] if str(e) else type(e).__name__
+            print(f"    {law_info['name']} 실패: {err_msg}")
+            traceback.print_exc()
             stats["error"] += 1
 
         # 주기적 체크포인트 저장
@@ -238,16 +252,6 @@ async def seed_laws(mcp: MCPClient, emb: EmbeddingClient, qdrant: QdrantService)
             cp["processed_ids"] = list(processed_ids)
             cp["stats"] = stats
             save_checkpoint("laws_real", cp)
-
-    # 남은 배치 적재
-    if batch_texts:
-        vectors = await emb.embed_batch(batch_texts, query=False)
-        points = [
-            {"id": str(uuid.uuid4()), "vector": v, "payload": p}
-            for v, p in zip(vectors, batch_payloads)
-        ]
-        await qdrant.upsert("laws", points)
-        stats["success"] += len(points)
 
     # 최종 체크포인트
     cp["processed_ids"] = list(processed_ids)

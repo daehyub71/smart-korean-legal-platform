@@ -45,7 +45,7 @@ class MCPClient:
     def __init__(self, settings: Settings) -> None:
         self.endpoint = settings.mcp_endpoint
         self._api_key = settings.law_api_key
-        self._client = httpx.AsyncClient(timeout=60.0)
+        self._client = httpx.AsyncClient(timeout=120.0)
         self._session_id: str | None = None
         self._request_id = 0
         self._last_call_time = 0.0
@@ -135,8 +135,8 @@ class MCPClient:
                 continue
             break
 
-        # 세션 만료 시 재초기화
-        if response.status_code == 400:
+        # 세션 만료 시 재초기화 (400 또는 404)
+        if response.status_code in (400, 404):
             self._session_id = None
             await self._ensure_session()
             return await self.call_tool(tool_name, params)
